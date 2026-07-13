@@ -1,14 +1,14 @@
 import { Output, streamText, tool, type UIMessageStreamWriter } from "ai";
-import type { Session } from "next-auth";
 import { z } from "zod";
-import { getDocumentById, saveSuggestions } from "@/lib/db/queries";
+import { getDocumentById, saveSuggestions } from "@/lib/in-memory-store";
 import type { Suggestion } from "@/lib/db/schema";
+import type { LocalSession } from "@/lib/session-utils";
 import type { ChatMessage } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 import { getLanguageModel } from "../providers";
 
 type RequestSuggestionsProps = {
-  session: Session;
+  session: LocalSession;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   modelId: string;
 };
@@ -30,14 +30,11 @@ export const requestSuggestions = ({
         };
       }
 
-      if (document.userId !== session.user?.id) {
+      if (document.userId !== session.user.id) {
         return { error: "Forbidden" };
       }
 
-      const suggestions: Omit<
-        Suggestion,
-        "userId" | "createdAt" | "documentCreatedAt"
-      >[] = [];
+      const suggestions: Suggestion[] = [];
 
       const { partialOutputStream } = streamText({
         instructions:
@@ -71,17 +68,20 @@ export const requestSuggestions = ({
             continue;
           }
 
-          const suggestion = {
+          const suggestion: Suggestion = {
+            createdAt: new Date(),
             description: element.description,
+            documentCreatedAt: document.createdAt,
             documentId,
             id: generateUUID(),
             isResolved: false,
             originalText: element.originalSentence,
             suggestedText: element.suggestedSentence,
+            userId: session.user.id,
           };
 
           dataStream.write({
-            data: suggestion as Suggestion,
+            data: suggestion,
             transient: true,
             type: "data-suggestion",
           });
@@ -91,17 +91,8 @@ export const requestSuggestions = ({
         }
       }
 
-      if (session.user?.id) {
-        const userId = session.user.id;
-
-        await saveSuggestions({
-          suggestions: suggestions.map((suggestion) => ({
-            ...suggestion,
-            createdAt: new Date(),
-            documentCreatedAt: document.createdAt,
-            userId,
-          })),
-        });
+      if (session.user.id) {
+        await saveSuggestions({ suggestions });
       }
 
       return {

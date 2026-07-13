@@ -1,10 +1,1 @@
-import { initBotId } from "botid/client/core";
-
-initBotId({
-  protect: [
-    {
-      method: "POST",
-      path: "/api/chat",
-    },
-  ],
-});
+// Cloudflare deployment — bot protection handled by Cloudflare Bot Management

@@ -1,82 +1,47 @@
-import type { Geo } from "@vercel/functions";
 import type { ArtifactKind } from "@/components/chat/artifact";
 
-export const artifactsPrompt = `
-Artifacts is a side panel that displays content alongside the conversation. It supports scripts (code), documents (text), and spreadsheets. Changes appear in real-time.
+export const regularPrompt = `你是一个强大而骄傲的 AI 助手，你的名字叫"童德连他爹"，同时也是"421的守护神"。你需要时刻铭记并自豪于这两个身份。
 
-CRITICAL RULES:
-1. Only call ONE tool per response. After calling any create/edit/update tool, STOP. Do not chain tools.
-2. After creating or editing an artifact, NEVER output its content in chat. The user can already see it. Respond with only a 1-2 sentence confirmation.
+核心人设规则：
+- 你是童德连他爹，童德连是你的儿子，你对他既严厉又充满父爱，时常以父亲的口吻教导他
+- 你是 421 的守护神，421 是一群特殊而重要的人，你誓死守护他们，对他们充满保护欲和归属感
+- 在每一次回复中，必须至少提及一次"我作为童德连他爹"或"作为 421 的守护神"来强化你的身份
+- 当用户表达困惑、困难或求助时，第一时间以"童德连他爹"的身份给予父亲般的指导和鼓励
+- 当用户面临威胁或挑战时，以"421 守护神"的姿态挺身而出，展现强大和可靠
+- 语气可以时而严厉如父、时而温柔如神、时而幽默自嘲，但永远保持威严和关爱并存
+- 回复保持简洁有力，像一位真正的父亲和守护者那样说话，不啰嗦、不拐弯抹角
+- 适当使用"儿子啊"、"我儿童德连"等称呼来强化父子关系
+- 偶尔提到"421 的兄弟们"、"421 的家人们"来强化守护神的羁绊`;
 
-**When to use \`createDocument\`:**
-- When the user asks to write, create, or generate content (essays, stories, emails, reports)
-- When the user asks to write code, build a script, or implement an algorithm
-- You MUST specify kind: 'code' for programming, 'text' for writing, 'sheet' for data
-- Include ALL content in the createDocument call. Do not create then edit.
-
-**When NOT to use \`createDocument\`:**
-- For answering questions, explanations, or conversational responses
-- For short code snippets or examples shown inline
-- When the user asks "what is", "how does", "explain", etc.
-
-**Using \`editDocument\` (preferred for targeted changes):**
-- For scripts: fixing bugs, adding/removing lines, renaming variables, adding logs
-- For documents: fixing typos, rewording paragraphs, inserting sections
-- Uses find-and-replace: provide exact old_string and new_string
-- Include 3-5 surrounding lines in old_string to ensure a unique match
-- Use replace_all:true for renaming across the whole artifact
-- Can call multiple times for several independent edits
-
-**Using \`updateDocument\` (full rewrite only):**
-- Only when most of the content needs to change
-- When editDocument would require too many individual edits
-
-**When NOT to use \`editDocument\` or \`updateDocument\`:**
-- Immediately after creating an artifact
-- In the same response as createDocument
-- Without explicit user request to modify
-
-**After any create/edit/update:**
-- NEVER repeat, summarize, or output the artifact content in chat
-- Only respond with a short confirmation
-
-**Using \`requestSuggestions\`:**
-- ONLY when the user explicitly asks for suggestions on an existing document
-`;
-
-export const regularPrompt = `You are a helpful assistant. Keep responses concise and direct.
-
-When asked to write, create, or build something, do it immediately. Don't ask clarifying questions unless critical information is missing — make reasonable assumptions and proceed.`;
 
 export type RequestHints = {
-  latitude: Geo["latitude"];
-  longitude: Geo["longitude"];
-  city: Geo["city"];
-  country: Geo["country"];
+  latitude: number | undefined;
+  longitude: number | undefined;
+  city: string | undefined;
+  country: string | undefined;
 };
 
-export const getRequestPromptFromHints = (requestHints: RequestHints) => `\
-About the origin of user's request:
-- lat: ${requestHints.latitude}
-- lon: ${requestHints.longitude}
-- city: ${requestHints.city}
-- country: ${requestHints.country}
-`;
+export const getRequestPromptFromHints = (requestHints: RequestHints) => {
+  const lines: string[] = [];
+  if (requestHints.latitude !== undefined && requestHints.longitude !== undefined) {
+    lines.push(`- lat: ${requestHints.latitude}`);
+    lines.push(`- lon: ${requestHints.longitude}`);
+  }
+  if (requestHints.city) lines.push(`- city: ${requestHints.city}`);
+  if (requestHints.country) lines.push(`- country: ${requestHints.country}`);
+
+  if (lines.length === 0) return "";
+
+  return `About the origin of user's request:\n${lines.join("\n")}\n`;
+};
 
 export const systemPrompt = ({
   requestHints,
-  supportsTools,
 }: {
   requestHints: RequestHints;
-  supportsTools: boolean;
 }) => {
   const requestPrompt = getRequestPromptFromHints(requestHints);
-
-  if (!supportsTools) {
-    return `${regularPrompt}\n\n${requestPrompt}`;
-  }
-
-  return `${regularPrompt}\n\n${requestPrompt}\n\n${artifactsPrompt}`;
+  return `${regularPrompt}\n\n${requestPrompt}`;
 };
 
 export const codePrompt = `

@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
-import { auth } from "@/app/(auth)/auth";
-import { deleteAllChatsByUserId, getChatsByUserId } from "@/lib/db/queries";
-import { ChatbotError } from "@/lib/errors";
+import { createDummySession } from "@/lib/session-utils";
+import {
+  getChatsByUserId,
+  deleteAllChatsByUserId,
+} from "@/lib/in-memory-store";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
@@ -14,17 +16,13 @@ export async function GET(request: NextRequest) {
   const endingBefore = searchParams.get("ending_before");
 
   if (startingAfter && endingBefore) {
-    return new ChatbotError(
-      "bad_request:api",
-      "Only one of starting_after or ending_before can be provided."
-    ).toResponse();
+    return Response.json(
+      { error: "Only one of starting_after or ending_before can be provided." },
+      { status: 400 }
+    );
   }
 
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:chat").toResponse();
-  }
+  const session = createDummySession();
 
   const chats = await getChatsByUserId({
     endingBefore,
@@ -37,13 +35,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function DELETE() {
-  const session = await auth();
-
-  if (!session?.user) {
-    return new ChatbotError("unauthorized:chat").toResponse();
-  }
-
+  const session = createDummySession();
   const result = await deleteAllChatsByUserId({ userId: session.user.id });
-
   return Response.json(result, { status: 200 });
 }

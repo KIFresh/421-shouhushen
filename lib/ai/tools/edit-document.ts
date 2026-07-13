@@ -1,11 +1,11 @@
 import { tool, type UIMessageStreamWriter } from "ai";
-import type { Session } from "next-auth";
 import { z } from "zod";
-import { getDocumentById, saveDocument } from "@/lib/db/queries";
+import { getDocumentById, saveDocument } from "@/lib/in-memory-store";
+import type { LocalSession } from "@/lib/session-utils";
 import type { ChatMessage } from "@/lib/types";
 
 type EditDocumentProps = {
-  session: Session;
+  session: LocalSession;
   dataStream: UIMessageStreamWriter<ChatMessage>;
 };
 
@@ -20,7 +20,7 @@ export const editDocument = ({ session, dataStream }: EditDocumentProps) =>
         return { error: "Document not found" };
       }
 
-      if (document.userId !== session.user?.id) {
+      if (document.userId !== session.user.id) {
         return { error: "Forbidden" };
       }
 

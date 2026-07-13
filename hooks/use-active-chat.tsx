@@ -15,18 +15,78 @@ import {
   useRef,
   useState,
 } from "react";
-import useSWR, { useSWRConfig } from "swr";
-import { unstable_serialize } from "swr/infinite";
 import { useDataStream } from "@/components/chat/data-stream-provider";
-import { getChatHistoryPaginationKey } from "@/components/chat/sidebar-history";
 import { toast } from "@/components/chat/toast";
 import type { VisibilityType } from "@/components/chat/visibility-selector";
-import { useAutoResume } from "@/hooks/use-auto-resume";
 import { DEFAULT_CHAT_MODEL } from "@/lib/ai/models";
 import type { Vote } from "@/lib/db/schema";
 import { ChatbotError } from "@/lib/errors";
 import type { ChatMessage } from "@/lib/types";
-import { fetcher, fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
+import { fetchWithErrorHandlers, generateUUID } from "@/lib/utils";
+
+const LOCAL_HISTORY_KEY = "chatbot:chat-history";
+
+function extractChatId(pathname: string): string | null {
+  const match = pathname.match(/\/chat\/([^/]+)/);
+  return match ? match[1] : null;
+}
+
+function messagesKey(chatId: string) {
+  return `chatbot:messages:${chatId}`;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson<T>(key: string, value: T) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function getMessageText(message: ChatMessage | undefined) {
+  if (!message) return "New chat";
+  const textPart = message.parts?.find(
+    (part) => part.type === "text" && "text" in part,
+  ) as { text?: string } | undefined;
+  return textPart?.text?.trim() || "New chat";
+}
+
+function upsertChatHistory(chatId: string, messages: ChatMessage[]) {
+  if (typeof window === "undefined" || messages.length === 0) return;
+
+  const existing = readJson<
+    Array<{
+      createdAt: string;
+      id: string;
+      title: string;
+      userId: string;
+      visibility: VisibilityType;
+    }>
+  >(LOCAL_HISTORY_KEY, []);
+
+  const firstUserMessage = messages.find((message) => message.role === "user");
+  const title = getMessageText(firstUserMessage).slice(0, 80) || "New chat";
+  const current = existing.find((chat) => chat.id === chatId);
+  const next = [
+    {
+      createdAt: current?.createdAt ?? new Date().toISOString(),
+      id: chatId,
+      title,
+      userId: "local-user-id",
+      visibility: "private" as VisibilityType,
+    },
+    ...existing.filter((chat) => chat.id !== chatId),
+  ];
+
+  writeJson(LOCAL_HISTORY_KEY, next);
+  window.dispatchEvent(new Event("chatbot:history-updated"));
+}
 
 type ActiveChatContextValue = {
   chatId: string;
@@ -51,15 +111,9 @@ type ActiveChatContextValue = {
 
 const ActiveChatContext = createContext<ActiveChatContextValue | null>(null);
 
-function extractChatId(pathname: string): string | null {
-  const match = pathname.match(/\/chat\/([^/]+)/);
-  return match ? match[1] : null;
-}
-
 export function ActiveChatProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { setDataStream, setWaitingStatus } = useDataStream();
-  const { mutate } = useSWRConfig();
 
   const chatIdFromUrl = extractChatId(pathname);
   const isNewChat = !chatIdFromUrl;
@@ -81,21 +135,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
 
   const [input, setInput] = useState("");
   const [showCreditCardAlert, setShowCreditCardAlert] = useState(false);
-
-  const { data: chatData, isLoading } = useSWR(
-    isNewChat
-      ? null
-      : `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/messages?chatId=${chatId}`,
-    fetcher,
-    { revalidateOnFocus: false }
-  );
-
-  const initialMessages: ChatMessage[] = isNewChat
-    ? []
-    : (chatData?.messages ?? []);
-  const visibility: VisibilityType = isNewChat
-    ? "private"
-    : (chatData?.visibility ?? "private");
+  const [votes] = useState<Vote[]>([]);
 
   const {
     messages,
@@ -104,12 +144,11 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
     status,
     stop,
     regenerate,
-    resumeStream,
     addToolApprovalResponse,
   } = useChat<ChatMessage>({
     generateId: generateUUID,
     id: chatId,
-    messages: initialMessages,
+    messages: [],
     onData: (dataPart) => {
       if (dataPart.type === "data-waiting-status") {
         setWaitingStatus(dataPart.data);
@@ -129,9 +168,6 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    onFinish: () => {
-      mutate(unstable_serialize(getChatHistoryPaginationKey));
-    },
     sendAutomaticallyWhen: ({ messages: currentMessages }) => {
       const lastMessage = currentMessages.at(-1);
       return (
@@ -140,7 +176,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
             "state" in part &&
             part.state === "approval-responded" &&
             "approval" in part &&
-            (part.approval as { approved?: boolean })?.approved === true
+            (part.approval as { approved?: boolean })?.approved === true,
         ) ?? false
       );
     },
@@ -154,10 +190,8 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
           request.messages.some((msg) =>
             msg.parts?.some((part) => {
               const { state } = part as { state?: string };
-              return (
-                state === "approval-responded" || state === "output-denied"
-              );
-            })
+              return state === "approval-responded" || state === "output-denied";
+            }),
           );
 
         return {
@@ -167,7 +201,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
               ? { messages: request.messages }
               : { message: lastMessage }),
             selectedChatModel: currentModelIdRef.current,
-            selectedVisibilityType: visibility,
+            selectedVisibilityType: "private" satisfies VisibilityType,
             ...request.body,
           },
         };
@@ -176,48 +210,39 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
+    const savedMessages = readJson<ChatMessage[]>(messagesKey(chatId), []);
+    setMessages(savedMessages);
+  }, [chatId, setMessages]);
+
+  useEffect(() => {
+    if (messages.length === 0) return;
+    writeJson(messagesKey(chatId), messages);
+    upsertChatHistory(chatId, messages);
+  }, [chatId, messages]);
+
+  useEffect(() => {
     if (status === "submitted" || status === "ready" || status === "error") {
       setWaitingStatus(undefined);
     }
   }, [status, setWaitingStatus]);
 
-  const loadedChatIds = useRef(new Set<string>());
-
-  if (isNewChat && !loadedChatIds.current.has(newChatIdRef.current)) {
-    loadedChatIds.current.add(newChatIdRef.current);
-  }
-
-  useEffect(() => {
-    if (loadedChatIds.current.has(chatId)) {
-      return;
-    }
-    if (chatData?.messages) {
-      loadedChatIds.current.add(chatId);
-      setMessages(chatData.messages);
-    }
-  }, [chatId, chatData?.messages, setMessages]);
-
   const prevChatIdRef = useRef(chatId);
   useEffect(() => {
     if (prevChatIdRef.current !== chatId) {
       prevChatIdRef.current = chatId;
-      if (isNewChat) {
-        setMessages([]);
-      }
+      setDataStream([]);
     }
-  }, [chatId, isNewChat, setMessages]);
+  }, [chatId, setDataStream]);
 
   useEffect(() => {
-    if (chatData && !isNewChat) {
-      const cookieModel = document.cookie
-        .split("; ")
-        .find((row) => row.startsWith("chat-model="))
-        ?.split("=")[1];
-      if (cookieModel) {
-        setCurrentModelId(decodeURIComponent(cookieModel));
-      }
+    const cookieModel = document.cookie
+      .split("; ")
+      .find((row) => row.startsWith("chat-model="))
+      ?.split("=")[1];
+    if (cookieModel) {
+      setCurrentModelId(decodeURIComponent(cookieModel));
     }
-  }, [chatData, isNewChat]);
+  }, []);
 
   const hasAppendedQueryRef = useRef(false);
   useEffect(() => {
@@ -228,7 +253,7 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
       window.history.replaceState(
         {},
         "",
-        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/chat/${chatId}`
+        `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/chat/${chatId}`,
       );
       sendMessage({
         parts: [{ text: query, type: "text" }],
@@ -237,31 +262,14 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
     }
   }, [sendMessage, chatId]);
 
-  useAutoResume({
-    autoResume: !isNewChat && !!chatData,
-    initialMessages,
-    resumeStream,
-    setMessages,
-  });
-
-  const isReadonly = isNewChat ? false : (chatData?.isReadonly ?? false);
-
-  const { data: votes } = useSWR<Vote[]>(
-    !isReadonly && messages.length >= 2
-      ? `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/vote?chatId=${chatId}`
-      : null,
-    fetcher,
-    { revalidateOnFocus: false }
-  );
-
   const value = useMemo<ActiveChatContextValue>(
     () => ({
       addToolApprovalResponse,
       chatId,
       currentModelId,
       input,
-      isLoading: !isNewChat && isLoading,
-      isReadonly,
+      isLoading: false,
+      isReadonly: false,
       messages,
       regenerate,
       sendMessage,
@@ -272,27 +280,23 @@ export function ActiveChatProvider({ children }: { children: ReactNode }) {
       showCreditCardAlert,
       status,
       stop,
-      visibilityType: visibility,
+      visibilityType: "private",
       votes,
     }),
     [
+      addToolApprovalResponse,
       chatId,
+      currentModelId,
+      input,
       messages,
-      setMessages,
+      regenerate,
       sendMessage,
+      setMessages,
+      showCreditCardAlert,
       status,
       stop,
-      regenerate,
-      addToolApprovalResponse,
-      input,
-      visibility,
-      isReadonly,
-      isNewChat,
-      isLoading,
       votes,
-      currentModelId,
-      showCreditCardAlert,
-    ]
+    ],
   );
 
   return (

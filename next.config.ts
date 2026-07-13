@@ -1,5 +1,7 @@
-import { withBotId } from "botid/next/config";
+import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
+
+initOpenNextCloudflareForDev();
 
 const basePath = process.env.IS_DEMO === "1" ? "/demo" : "";
 
@@ -51,4 +53,4 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
 };
 
-export default withBotId(nextConfig);
+export default nextConfig;

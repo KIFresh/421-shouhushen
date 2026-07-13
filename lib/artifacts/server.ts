@@ -1,10 +1,10 @@
 import type { UIMessageStreamWriter } from "ai";
-import type { Session } from "next-auth";
+import type { LocalSession } from "@/lib/session-utils";
 import { codeDocumentHandler } from "@/artifacts/code/server";
 import { sheetDocumentHandler } from "@/artifacts/sheet/server";
 import { textDocumentHandler } from "@/artifacts/text/server";
 import type { ArtifactKind } from "@/components/chat/artifact";
-import { saveDocument } from "../db/queries";
+import { saveDocument } from "../in-memory-store";
 import type { Document } from "../db/schema";
 import type { ChatMessage } from "../types";
 
@@ -20,7 +20,7 @@ export type CreateDocumentCallbackProps = {
   id: string;
   title: string;
   dataStream: UIMessageStreamWriter<ChatMessage>;
-  session: Session;
+  session: LocalSession;
   modelId: string;
 };
 
@@ -28,7 +28,7 @@ export type UpdateDocumentCallbackProps = {
   document: Document;
   description: string;
   dataStream: UIMessageStreamWriter<ChatMessage>;
-  session: Session;
+  session: LocalSession;
   modelId: string;
 };
 
@@ -54,7 +54,7 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         title: args.title,
       });
 
-      if (args.session?.user?.id) {
+      if (args.session.user.id) {
         await saveDocument({
           content: draftContent,
           id: args.id,
@@ -73,7 +73,7 @@ export function createDocumentHandler<T extends ArtifactKind>(config: {
         session: args.session,
       });
 
-      if (args.session?.user?.id) {
+      if (args.session.user.id) {
         await saveDocument({
           content: draftContent,
           id: args.document.id,

@@ -1,0 +1,17 @@
+{
+  "main": ".open-next/worker.js",
+  "name": "421-ai",
+  "compatibility_date": "2025-05-05",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    "OPENAI_API_KEY": "sk-Db5*******************************************************************************************hC6t",
+    "LONGCAT_API_KEY": "ak_2P26LQ0qk1HQ58F8hg13V2Eo4hC6t"
+  }
+}

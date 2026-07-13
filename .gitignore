@@ -3,6 +3,9 @@ node_modules
 .pnp.js
 coverage
 .next/
+.open-next/
+.wrangler/
+.reasonix/
 out/
 build
 .DS_Store

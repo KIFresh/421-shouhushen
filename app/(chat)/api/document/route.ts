@@ -1,12 +1,12 @@
 import { z } from "zod";
-import { auth } from "@/app/(auth)/auth";
+import { createDummySession } from "@/lib/session-utils";
 import type { ArtifactKind } from "@/components/chat/artifact";
 import {
   deleteDocumentsByIdAfterTimestamp,
   getDocumentsById,
   saveDocument,
   updateDocumentContent,
-} from "@/lib/db/queries";
+} from "@/lib/in-memory-store";
 import { ChatbotError } from "@/lib/errors";
 
 const documentSchema = z.object({
@@ -27,7 +27,7 @@ export async function GET(request: Request) {
     ).toResponse();
   }
 
-  const session = await auth();
+  const session = createDummySession();
 
   if (!session?.user) {
     return new ChatbotError("unauthorized:document").toResponse();
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     ).toResponse();
   }
 
-  const session = await auth();
+  const session = createDummySession();
 
   if (!session?.user) {
     return new ChatbotError("not_found:document").toResponse();
@@ -126,7 +126,7 @@ export async function DELETE(request: Request) {
     ).toResponse();
   }
 
-  const session = await auth();
+  const session = createDummySession();
 
   if (!session?.user) {
     return new ChatbotError("unauthorized:document").toResponse();

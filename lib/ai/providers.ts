@@ -1,33 +1,25 @@
-import { customProvider, gateway } from "ai";
-import { isTestEnvironment } from "../constants";
-import { titleModel } from "./models";
+import { createOpenAI } from "@ai-sdk/openai";
 
-export const myProvider = isTestEnvironment
-  ? (() => {
-      const {
-        chatModel,
-        titleModel: mockTitleModel,
-      } = require("./models.mock");
-      return customProvider({
-        languageModels: {
-          "chat-model": chatModel,
-          "title-model": mockTitleModel,
-        },
-      });
-    })()
-  : null;
+const agnesProvider = createOpenAI({
+  baseURL: "https://apihub.agnes-ai.com/v1",
+  apiKey: process.env.OPENAI_API_KEY ?? "",
+});
+
+const longcatProvider = createOpenAI({
+  baseURL: "https://api.longcat.chat/openai/v1",
+  apiKey: process.env.LONGCAT_API_KEY ?? "",
+});
 
 export function getLanguageModel(modelId: string) {
-  if (isTestEnvironment && myProvider) {
-    return myProvider.languageModel(modelId);
+  switch (modelId) {
+    case "longcat-2.0":
+      return longcatProvider.languageModel("LongCat-2.0");
+    case "agnes-2.0-flash":
+    default:
+      return agnesProvider.languageModel("agnes-2.0-flash");
   }
-
-  return gateway.languageModel(modelId);
 }
 
 export function getTitleModel() {
-  if (isTestEnvironment && myProvider) {
-    return myProvider.languageModel("title-model");
-  }
-  return gateway.languageModel(titleModel.id);
+  return longcatProvider.languageModel("LongCat-2.0");
 }

@@ -8,15 +8,9 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { User } from "next-auth";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
-import { useSWRConfig } from "swr";
-import { unstable_serialize } from "swr/infinite";
-import {
-  getChatHistoryPaginationKey,
-  SidebarHistory,
-} from "@/components/chat/sidebar-history";
+import { SidebarHistory } from "@/components/chat/sidebar-history";
 import { SidebarUserNav } from "@/components/chat/sidebar-user-nav";
 import {
   Sidebar,
@@ -44,10 +38,17 @@ import {
 } from "../ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
-export function AppSidebar({ user }: { user: User | undefined }) {
+// Local user type for local-only mode
+type LocalUser = {
+  email: string;
+  id: string;
+  image?: string | null;
+  name?: string | null;
+};
+
+export function AppSidebar({ user }: { user: LocalUser | undefined }) {
   const router = useRouter();
   const { setOpenMobile, toggleSidebar } = useSidebar();
-  const { mutate } = useSWRConfig();
   const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
 
   const closeMobile = useCallback(() => {
@@ -70,16 +71,30 @@ export function AppSidebar({ user }: { user: User | undefined }) {
   const handleDeleteAll = useCallback(() => {
     setShowDeleteAllDialog(false);
     router.replace("/");
-    mutate(unstable_serialize(getChatHistoryPaginationKey), [], {
-      revalidate: false,
-    });
+
+    // Clear all localStorage chat data
+    if (typeof window !== "undefined") {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith("chatbot:messages:") || key === "chatbot:chat-history") {
+          keysToRemove.push(key);
+        }
+      }
+      for (const key of keysToRemove) {
+        localStorage.removeItem(key);
+      }
+      window.dispatchEvent(new Event("chatbot:history-updated"));
+    }
 
     fetch(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/api/history`, {
       method: "DELETE",
+    }).catch(() => {
+      // ignore server-side errors in local mode
     });
 
     toast.success("All chats deleted");
-  }, [mutate, router]);
+  }, [router]);
 
   return (
     <>
@@ -163,7 +178,7 @@ export function AppSidebar({ user }: { user: User | undefined }) {
             <AlertDialogTitle>Delete all chats?</AlertDialogTitle>
             <AlertDialogDescription>
               This action cannot be undone. This will permanently delete all
-              your chats and remove them from our servers.
+              your chats from localStorage.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

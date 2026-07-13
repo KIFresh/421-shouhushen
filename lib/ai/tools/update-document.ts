@@ -1,12 +1,12 @@
 import { tool, type UIMessageStreamWriter } from "ai";
-import type { Session } from "next-auth";
 import { z } from "zod";
 import { documentHandlersByArtifactKind } from "@/lib/artifacts/server";
-import { getDocumentById } from "@/lib/db/queries";
+import { getDocumentById } from "@/lib/in-memory-store";
+import type { LocalSession } from "@/lib/session-utils";
 import type { ChatMessage } from "@/lib/types";
 
 type UpdateDocumentProps = {
-  session: Session;
+  session: LocalSession;
   dataStream: UIMessageStreamWriter<ChatMessage>;
   modelId: string;
 };
@@ -28,7 +28,7 @@ export const updateDocument = ({
         };
       }
 
-      if (document.userId !== session.user?.id) {
+      if (document.userId !== session.user.id) {
         return { error: "Forbidden" };
       }
 

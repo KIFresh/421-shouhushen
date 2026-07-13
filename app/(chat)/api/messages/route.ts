@@ -1,5 +1,5 @@
-import { auth } from "@/app/(auth)/auth";
-import { getChatById, getMessagesByChatId } from "@/lib/db/queries";
+import { createDummySession } from "@/lib/session-utils";
+import { getChatById, getMessagesByChatId } from "@/lib/in-memory-store";
 import { convertToUIMessages } from "@/lib/utils";
 
 export async function GET(request: Request) {
@@ -11,9 +11,9 @@ export async function GET(request: Request) {
   }
 
   const [session, chat, messages] = await Promise.all([
-    auth(),
-    getChatById({ id: chatId }),
-    getMessagesByChatId({ id: chatId }),
+    Promise.resolve(createDummySession()),
+    Promise.resolve(getChatById({ id: chatId })),
+    Promise.resolve(getMessagesByChatId({ id: chatId })),
   ]);
 
   if (!chat) {

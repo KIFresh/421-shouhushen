@@ -1,5 +1,5 @@
-import { auth } from "@/app/(auth)/auth";
-import { getSuggestionsByDocumentId } from "@/lib/db/queries";
+import { createDummySession } from "@/lib/session-utils";
+import { getSuggestionsByDocumentId } from "@/lib/in-memory-store";
 import { ChatbotError } from "@/lib/errors";
 
 export async function GET(request: Request) {
@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     ).toResponse();
   }
 
-  const session = await auth();
+  const session = createDummySession();
 
   if (!session?.user) {
     return new ChatbotError("unauthorized:suggestions").toResponse();
