@@ -1,7 +1,10 @@
 import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 import type { NextConfig } from "next";
 
-initOpenNextCloudflareForDev();
+// Only initialize Cloudflare adapter when running locally/on Cloudflare, not on Vercel
+if (!process.env.VERCEL) {
+  initOpenNextCloudflareForDev();
+}
 
 const basePath = process.env.IS_DEMO === "1" ? "/demo" : "";
 
