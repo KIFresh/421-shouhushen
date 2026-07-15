@@ -42,12 +42,12 @@ export async function getCapabilities(): Promise<
   return {
     "longcat-2.0": {
       reasoning: false,
-      tools: false,
+      tools: true,
       vision: false,
     },
     "agnes-2.0-flash": {
       reasoning: false,
-      tools: false,
+      tools: true,
       vision: false,
     },
   };

@@ -1,6 +1,7 @@
-import type { UIMessage } from "ai";
+import type { InferUITool, UIMessage } from "ai";
 import { z } from "zod";
 import type { ArtifactKind } from "@/components/chat/artifact";
+import type { webSearch } from "./ai/tools/web-search";
 import type { Suggestion } from "./db/schema";
 
 export const messageMetadataSchema = z.object({
@@ -9,7 +10,9 @@ export const messageMetadataSchema = z.object({
 
 export type MessageMetadata = z.infer<typeof messageMetadataSchema>;
 
-export type ChatTools = Record<string, never>;
+export type ChatTools = {
+  webSearch: InferUITool<typeof webSearch>;
+};
 
 export type WaitingStatusData = {
   phase: "waiting" | "still-waiting" | "health" | "thinking";

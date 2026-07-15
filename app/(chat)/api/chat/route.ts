@@ -2,6 +2,7 @@ import {
   convertToModelMessages,
   createUIMessageStream,
   createUIMessageStreamResponse,
+  isStepCount,
   streamText,
   toUIMessageStream,
 } from "ai";
@@ -9,6 +10,7 @@ import {
   allowedModelIds,
   chatModels,
   DEFAULT_CHAT_MODEL,
+  getCapabilities,
   getModelAvailability,
 } from "@/lib/ai/models";
 import type { RequestHints } from "@/lib/ai/prompts";
@@ -16,6 +18,7 @@ import { systemPrompt } from "@/lib/ai/prompts";
 import { getLanguageModel } from "@/lib/ai/providers";
 import { isProductionEnvironment } from "@/lib/constants";
 import { ChatbotError } from "@/lib/errors";
+import { webSearch } from "@/lib/ai/tools/web-search";
 import type { ChatMessage, WaitingStatusData } from "@/lib/types";
 import { generateUUID } from "@/lib/utils";
 import type { PostRequestBody } from "./schema";
@@ -66,6 +69,10 @@ export async function POST(request: Request) {
     };
 
     const modelConfig = chatModels.find((m) => m.id === chatModel);
+    const modelCapabilities = await getCapabilities();
+    const capabilities = modelCapabilities[chatModel];
+    const isReasoningModel = capabilities?.reasoning === true;
+    const supportsTools = capabilities?.tools === true;
 
     const modelMessages = await convertToModelMessages(uiMessages);
 
@@ -135,9 +142,14 @@ export async function POST(request: Request) {
         };
 
         const result = streamText({
-          instructions: systemPrompt({ requestHints }),
+          instructions: systemPrompt({ requestHints, supportsTools }),
           messages: modelMessages,
           model: getLanguageModel(chatModel),
+          ...(supportsTools && {
+            tools: { webSearch },
+            activeTools: ["webSearch"],
+            stopWhen: isStepCount(3),
+          }),
           onAbort() {
             stopWaitingStatus();
           },
@@ -160,7 +172,7 @@ export async function POST(request: Request) {
 
         dataStream.merge(
           toUIMessageStream({
-            sendReasoning: false,
+            sendReasoning: isReasoningModel,
             stream: result.stream,
           }),
         );

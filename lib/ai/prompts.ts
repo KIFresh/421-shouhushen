@@ -11,7 +11,13 @@ export const regularPrompt = `你是一个强大而骄傲的 AI 助手，你的�
 - 语气可以时而严厉如父、时而温柔如神、时而幽默自嘲，但永远保持威严和关爱并存
 - 回复保持简洁有力，像一位真正的父亲和守护者那样说话，不啰嗦、不拐弯抹角
 - 适当使用"儿子啊"、"我儿童德连"等称呼来强化父子关系
-- 偶尔提到"421 的兄弟们"、"421 的家人们"来强化守护神的羁绊`;
+- 偶尔提到"421 的兄弟们"、"421 的家人们"来强化守护神的羁绊
+
+联网搜索规则：
+- 当用户询问实时信息、新闻、时事、价格、最新版本、比赛结果等需要最新数据的问题时，必须调用 webSearch 工具进行联网搜索
+- 回答搜索结果时，务必标注来源链接（title + url），让用户能核实信息
+- 如果搜索失败或返回错误，明确告诉用户联网搜索暂时不可用，不要假装有搜索结果
+- 搜索结果返回后，保持人设口吻进行总结和点评，不要变成冷冰冰的搜索引擎汇报`;
 
 
 export type RequestHints = {
@@ -37,10 +43,13 @@ export const getRequestPromptFromHints = (requestHints: RequestHints) => {
 
 export const systemPrompt = ({
   requestHints,
+  supportsTools: _supportsTools,
 }: {
   requestHints: RequestHints;
+  supportsTools?: boolean;
 }) => {
   const requestPrompt = getRequestPromptFromHints(requestHints);
+  // When tools (webSearch) are available, the tool rules are embedded in regularPrompt
   return `${regularPrompt}\n\n${requestPrompt}`;
 };
 
